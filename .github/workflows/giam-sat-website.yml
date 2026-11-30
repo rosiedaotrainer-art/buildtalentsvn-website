@@ -46,12 +46,12 @@ jobs:
             else
               echo "::warning::Khong doc duoc han ten mien $d"
             fi
-            end=$(echo | timeout 20 openssl s_client -servername $d -connect $d:443 -verify_return_error 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
-            if [ -z "$end" ]; then
-              echo "::error::Chung chi HTTPS cua $d khong hop le hoac chua co"; fail=1
+            if ! curl -s -o /dev/null --max-time 30 "https://$d/"; then
+              echo "::error::HTTPS cua $d khong hop le hoac chua co (trinh duyet se bao khong an toan)"; fail=1
             else
+              end=$(echo | timeout 20 openssl s_client -servername $d -connect $d:443 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
               cdays=$(( ( $(date -d "$end" +%s) - $(date +%s) ) / 86400 ))
-              echo "HTTPS $d het han $end (con $cdays ngay)"
+              echo "HTTPS $d hop le, het han $end (con $cdays ngay, GitHub tu gia han)"
               if [ "$cdays" -lt 14 ]; then echo "::error::Chung chi HTTPS cua $d chi con $cdays ngay"; fail=1; fi
             fi
           done
