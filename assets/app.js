@@ -296,3 +296,35 @@ window.BT_CONFIG = Object.assign({
 
   for (const y of $$('[data-year]')) y.textContent = new Date().getFullYear();
 }
+
+/* ---------- File lớn được chia phần (video, PDF): ghép lại khi người dùng cần ---------- */
+(function () {
+  var cache = {};
+  function join(el) {
+    var f = el.getAttribute('data-file'), n = +el.getAttribute('data-parts');
+    if (!cache[f]) {
+      var type = /\.mp4$/.test(f) ? 'video/mp4' : 'application/pdf', jobs = [];
+      for (var i = 1; i <= n; i++) jobs.push(fetch(f + '.part' + i).then(function (r) { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }));
+      cache[f] = Promise.all(jobs).then(function (b) { return URL.createObjectURL(new Blob(b, { type: type })); });
+      cache[f].catch(function () { delete cache[f]; });
+    }
+    return cache[f];
+  }
+  document.querySelectorAll('video[data-file]').forEach(function (v) {
+    var busy = false;
+    v.addEventListener('click', function (e) {
+      if (v.currentSrc || v.src || busy) return;
+      e.preventDefault(); busy = true; v.style.opacity = '.6'; v.style.cursor = 'progress';
+      join(v).then(function (u) { v.src = u; v.style.opacity = ''; v.style.cursor = ''; return v.play(); })
+        .catch(function () { busy = false; v.style.opacity = ''; v.style.cursor = ''; });
+    });
+  });
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[data-file]'); if (!a) return;
+    e.preventDefault(); var old = a.style.opacity; a.style.opacity = '.6';
+    join(a).then(function (u) {
+      var x = document.createElement('a'); x.href = u; x.download = a.getAttribute('data-file').split('/').pop();
+      document.body.appendChild(x); x.click(); x.remove(); a.style.opacity = old;
+    }).catch(function () { a.style.opacity = old; });
+  });
+})();
