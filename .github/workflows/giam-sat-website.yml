@@ -1,0 +1,77 @@
+# Tu dong giam sat 2 website cua Build Talents (do Claude cai 30/11/2026)
+# - Moi 30 phut: kiem tra 2 website con truy cap duoc khong
+# - Sang thu Hai hang tuan: kiem tra han ten mien, chung chi HTTPS va link hong
+# Co loi -> GitHub tu gui email bao loi cho chu tai khoan.
+name: Giam sat website
+
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+    - cron: '15 1 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  website-con-song:
+    if: github.event.schedule != '15 1 * * 1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Kiem tra cac trang chinh
+        run: |
+          fail=0
+          for url in https://buildtalentsvn.com/ https://buildtalentsvn.com/en/ https://buildtalentsvn.com/lien-he.html https://buildtalentsvn.com/viec-lam.html http://hocquanlynhansu.com/ ; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -L --max-time 30 --retry 2 --retry-delay 20 "$url" || true)
+            echo "$url -> $code"
+            if [ "$code" != "200" ]; then echo "::error::$url khong truy cap duoc (ma $code)"; fail=1; fi
+          done
+          exit $fail
+
+  kiem-tra-hang-tuan:
+    if: github.event.schedule == '15 1 * * 1' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Han ten mien va chung chi HTTPS
+        run: |
+          fail=0
+          for d in buildtalentsvn.com hocquanlynhansu.com; do
+            exp=$(curl -s --max-time 30 "https://rdap.verisign.com/com/v1/domain/$d" | jq -r '.events[] | select(.eventAction=="expiration") | .eventDate')
+            if [ -n "$exp" ]; then
+              days=$(( ( $(date -d "$exp" +%s) - $(date +%s) ) / 86400 ))
+              echo "Ten mien $d het han $exp (con $days ngay)"
+              if [ "$days" -lt 60 ]; then echo "::error::Ten mien $d chi con $days ngay - can gia han tai Mat Bao"; fail=1; fi
+            else
+              echo "::warning::Khong doc duoc han ten mien $d"
+            fi
+            end=$(echo | timeout 20 openssl s_client -servername $d -connect $d:443 -verify_return_error 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
+            if [ -z "$end" ]; then
+              echo "::error::Chung chi HTTPS cua $d khong hop le hoac chua co"; fail=1
+            else
+              cdays=$(( ( $(date -d "$end" +%s) - $(date +%s) ) / 86400 ))
+              echo "HTTPS $d het han $end (con $cdays ngay)"
+              if [ "$cdays" -lt 14 ]; then echo "::error::Chung chi HTTPS cua $d chi con $cdays ngay"; fail=1; fi
+            fi
+          done
+          exit $fail
+
+      - name: Lay danh sach trang tu sitemap
+        if: always()
+        run: |
+          for s in buildtalentsvn.com hocquanlynhansu.com; do
+            curl -sL --max-time 30 "https://$s/sitemap.xml" | grep -oP '(?<=<loc>)[^<]+' || true
+          done > urls.txt
+          echo "https://buildtalentsvn.com/" >> urls.txt
+          echo "http://hocquanlynhansu.com/" >> urls.txt
+          sort -u urls.txt -o urls.txt
+          echo "So trang se quet: $(wc -l < urls.txt)"
+
+      - name: Quet link va anh hong
+        if: always()
+        run: |
+          docker run --rm lycheeverse/lychee:latest --no-progress --max-concurrency 4 --timeout 30 --max-retries 2 \
+            --accept '200..=299,403,429' \
+            --exclude 'facebook\.com|fb\.com|linkedin\.com|zalo\.me|youtube\.com|youtu\.be|instagram\.com|tiktok\.com' \
+            $(cat urls.txt)
