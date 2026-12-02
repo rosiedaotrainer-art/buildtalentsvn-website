@@ -1,12 +1,12 @@
 # Tu dong giam sat 2 website cua Build Talents (do Claude cai 30/11/2026)
-# - Moi 30 phut: kiem tra 2 website con truy cap duoc khong
+# - 2 lan moi ngay (8:17 sang va 17:17 chieu gio VN): kiem tra 2 website con truy cap duoc khong
 # - Sang thu Hai hang tuan: kiem tra han ten mien, chung chi HTTPS va link hong
 # Co loi -> GitHub tu gui email bao loi cho chu tai khoan.
 name: Giam sat website
 
 on:
   schedule:
-    - cron: '7,37 * * * *'
+    - cron: '17 1,10 * * *'
     - cron: '15 1 * * 1'
   workflow_dispatch:
 
